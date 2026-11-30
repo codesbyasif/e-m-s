@@ -180,33 +180,28 @@
           <div class="login-brand-text">EventHub<small>Welcome back</small></div>
         </div>
         <h2>Sign in to your account</h2>
-        <p>Use your demo credentials to explore admin or user dashboards.</p>
-      </div>
-
-      <div class="demo-creds">
-        
+        <p>Sign in with your EventHub account.</p>
       </div>
 
       <div class="form-group">
         <label for="loginEmail">Email address</label>
         <div class="input-wrap">
           <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
-          <input type="email" id="loginEmail" placeholder="you@eventhub.com" />
+          <input type="email" id="loginEmail" placeholder="you@eventhub.com" autocomplete="email" />
         </div>
       </div>
       <div class="form-group">
         <label for="loginPassword">Password</label>
           <div class="input-wrap" style="position:relative">
             <svg class="input-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            <input type="password" id="loginPassword" placeholder="••••••••" />
+            <input type="password" id="loginPassword" placeholder="Enter your password" autocomplete="current-password" />
             <button type="button" class="password-toggle" aria-pressed="false" onclick="togglePassword('loginPassword', this)" title="Show password" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);background:none;border:none;padding:4px;cursor:pointer">
               <!-- initial icon: eye-off (hidden) -->
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-7 0-11-8-11-8a20.14 20.14 0 0 1 4.23-5.26"></path><path d="M1 1l22 22"></path></svg>
             </button>
           </div>
       </div>
-      <div class="form-row">
-        <label class="checkbox-label"><input type="checkbox" id="loginRemember" checked /><span class="checkmark"></span>Remember me</label>
+      <div class="form-row form-row-end">
         <a href="#" class="forgot-link" onclick="openForgotPasswordModal(); return false;">Forgot Password?</a>
       </div>
       <button class="btn-login" onclick="submitLogin()">
@@ -228,19 +223,25 @@
           </div>
           <div class="login-brand-text">EventHub<small>Reset your password</small></div>
         </div>
-        <h2>Forgot your password?</h2>
-        <p>Enter your email, verify the code, and set a new password.</p>
+        <h2 id="forgotTitle">Reset your password</h2>
+        <p id="forgotDescription">Enter the email linked to your account. We’ll send a 6-digit code that expires in 15 minutes.</p>
       </div>
+
+      <ol class="reset-progress" aria-label="Password reset steps">
+        <li class="reset-step active" data-step="1" aria-current="step"><span class="reset-step-number">1</span><span>Email</span></li>
+        <li class="reset-step" data-step="2"><span class="reset-step-number">2</span><span>Verify</span></li>
+        <li class="reset-step" data-step="3"><span class="reset-step-number">3</span><span>New password</span></li>
+      </ol>
 
       <div id="forgotStep1">
         <div class="form-group">
           <label for="forgotEmail">Email address</label>
           <div class="input-wrap">
-            <input type="email" id="forgotEmail" placeholder="you@eventhub.com" />
+            <input type="email" id="forgotEmail" placeholder="you@eventhub.com" autocomplete="email" />
           </div>
         </div>
         <button class="btn-login" onclick="submitForgotPassword()">
-          <span>Send Verification Code</span>
+          <span>Send reset code</span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         </button>
       </div>
@@ -249,26 +250,27 @@
         <div class="form-group">
           <label for="forgotCode">Verification code</label>
           <div class="input-wrap">
-            <input type="text" id="forgotCode" placeholder="Enter 6-digit code" />
+            <input type="text" id="forgotCode" placeholder="6-digit code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
           </div>
         </div>
         <button class="btn-login" onclick="submitVerifyResetCode()">
           <span>Verify Code</span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
         </button>
+        <button type="button" class="reset-back-link" onclick="changeForgotEmail()">Use a different email</button>
       </div>
 
       <div id="forgotStep3" class="hidden">
         <div class="form-group">
           <label for="forgotNewPassword">New password</label>
           <div class="input-wrap">
-            <input type="password" id="forgotNewPassword" placeholder="At least 6 characters" />
+            <input type="password" id="forgotNewPassword" placeholder="At least 6 characters" autocomplete="new-password" />
           </div>
         </div>
         <div class="form-group">
           <label for="forgotConfirmPassword">Confirm new password</label>
           <div class="input-wrap">
-            <input type="password" id="forgotConfirmPassword" placeholder="Repeat new password" />
+            <input type="password" id="forgotConfirmPassword" placeholder="Repeat new password" autocomplete="new-password" />
           </div>
         </div>
         <button class="btn-login" onclick="submitResetPassword()">

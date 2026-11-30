@@ -15,27 +15,105 @@ const AppState = {
   users: [],
 };
 
+const SESSION_IDLE_TIMEOUT_MS = 5 * 60 * 1000;
+const SESSION_ACTIVITY_WRITE_INTERVAL_MS = 1000;
+let sessionIdleTimeout = null;
+let lastSessionActivityAt = 0;
+let lastPersistedActivityAt = 0;
+
+function stopSessionIdleTimeout() {
+  if (sessionIdleTimeout) clearTimeout(sessionIdleTimeout);
+  sessionIdleTimeout = null;
+}
+
+function scheduleSessionIdleTimeout() {
+  stopSessionIdleTimeout();
+  if (!ApiService.token) return;
+
+  const remaining = SESSION_IDLE_TIMEOUT_MS - (Date.now() - lastSessionActivityAt);
+  if (remaining <= 0) {
+    expireIdleSession();
+    return;
+  }
+  sessionIdleTimeout = setTimeout(expireIdleSession, remaining);
+}
+
+function endSession(message) {
+  if (!ApiService.token && !AppState.token) return;
+  ApiService.clearSession();
+  document.getElementById('app')?.classList.add('hidden');
+  document.getElementById('landingPage')?.classList.remove('hidden');
+  document.querySelectorAll('.modal-overlay.open').forEach((modal) => closeModal(modal.id));
+  toast(message, 'err');
+}
+
+function expireIdleSession() {
+  if (!ApiService.token) return;
+  if (Date.now() - lastSessionActivityAt < SESSION_IDLE_TIMEOUT_MS) {
+    scheduleSessionIdleTimeout();
+    return;
+  }
+  endSession('You were signed out after 5 minutes of inactivity. Please sign in again.');
+}
+
+function recordSessionActivity() {
+  if (!ApiService.token) return;
+  const now = Date.now();
+
+  if (now - lastSessionActivityAt >= SESSION_IDLE_TIMEOUT_MS) {
+    expireIdleSession();
+    return;
+  }
+
+  lastSessionActivityAt = now;
+  if (now - lastPersistedActivityAt >= SESSION_ACTIVITY_WRITE_INTERVAL_MS) {
+    localStorage.setItem('eh_last_activity', String(now));
+    lastPersistedActivityAt = now;
+  }
+  scheduleSessionIdleTimeout();
+}
+
 const ApiService = {
   setSession(token, user) {
+    const isNewSession = localStorage.getItem('eh_token') !== token;
     this.token = token;
     AppState.token = token;
     AppState.user = user;
     localStorage.setItem('eh_token', token);
     localStorage.setItem('eh_user', JSON.stringify(user));
+    if (isNewSession) {
+      lastSessionActivityAt = Date.now();
+      lastPersistedActivityAt = lastSessionActivityAt;
+      localStorage.setItem('eh_last_activity', String(lastSessionActivityAt));
+    } else {
+      lastSessionActivityAt = Number(localStorage.getItem('eh_last_activity'));
+      lastPersistedActivityAt = lastSessionActivityAt;
+    }
+    scheduleSessionIdleTimeout();
   },
 
   clearSession() {
+    stopSessionIdleTimeout();
     this.token = null;
     AppState.token = null;
     AppState.user = null;
+    lastSessionActivityAt = 0;
+    lastPersistedActivityAt = 0;
     localStorage.removeItem('eh_token');
     localStorage.removeItem('eh_user');
+    localStorage.removeItem('eh_last_activity');
   },
 
   loadSession() {
     const token = localStorage.getItem('eh_token');
     const user = localStorage.getItem('eh_user');
     if (!token || !user) return null;
+    const lastActivityAt = Number(localStorage.getItem('eh_last_activity'));
+    const now = Date.now();
+    if (!Number.isFinite(lastActivityAt) || lastActivityAt <= 0 || lastActivityAt > now || now - lastActivityAt >= SESSION_IDLE_TIMEOUT_MS) {
+      this.clearSession();
+      return null;
+    }
     try {
       const parsed = JSON.parse(user);
       this.setSession(token, parsed);
@@ -549,6 +627,44 @@ function showForgotPasswordStep(step) {
   if (step1) step1.classList.toggle('hidden', step !== 1);
   if (step2) step2.classList.toggle('hidden', step !== 2);
   if (step3) step3.classList.toggle('hidden', step !== 3);
+
+  const email = App.resetPasswordEmail || document.getElementById('forgotEmail')?.value.trim();
+  const content = [
+    {
+      title: 'Reset your password',
+      description: 'Enter the email linked to your account. We’ll send a 6-digit code that expires in 15 minutes.',
+    },
+    {
+      title: 'Check your email',
+      description: email
+        ? `Enter the 6-digit code sent to ${email}. It expires in 15 minutes.`
+        : 'Enter the 6-digit code sent to your email. It expires in 15 minutes.',
+    },
+    {
+      title: 'Create a new password',
+      description: 'Choose a password with at least 6 characters.',
+    },
+  ][step - 1];
+  const title = document.getElementById('forgotTitle');
+  const description = document.getElementById('forgotDescription');
+  if (title) title.textContent = content.title;
+  if (description) description.textContent = content.description;
+
+  document.querySelectorAll('#forgotPasswordModal .reset-step').forEach((item) => {
+    const itemStep = Number(item.dataset.step);
+    item.classList.toggle('active', itemStep === step);
+    item.classList.toggle('complete', itemStep < step);
+    if (itemStep === step) item.setAttribute('aria-current', 'step');
+    else item.removeAttribute('aria-current');
+  });
+}
+
+function changeForgotEmail() {
+  App.resetPasswordEmail = '';
+  App.resetPasswordCode = '';
+  document.getElementById('forgotCode').value = '';
+  showForgotPasswordStep(1);
+  document.getElementById('forgotEmail')?.focus();
 }
 
 function swapAuth(which) {
@@ -1274,6 +1390,33 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     document.querySelectorAll('.modal-overlay.open').forEach((m) => closeModal(m.id));
+  }
+});
+
+['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'click', 'input']
+  .forEach((eventName) => document.addEventListener(eventName, recordSessionActivity, { passive: true }));
+document.addEventListener('scroll', recordSessionActivity, { passive: true, capture: true });
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !ApiService.token) return;
+  if (Date.now() - lastSessionActivityAt >= SESSION_IDLE_TIMEOUT_MS) {
+    expireIdleSession();
+  } else {
+    scheduleSessionIdleTimeout();
+  }
+});
+
+window.addEventListener('focus', recordSessionActivity);
+window.addEventListener('storage', (event) => {
+  if (event.key === 'eh_last_activity' && event.newValue && ApiService.token) {
+    const activityAt = Number(event.newValue);
+    if (Number.isFinite(activityAt) && activityAt > lastSessionActivityAt && activityAt <= Date.now()) {
+      lastSessionActivityAt = activityAt;
+      lastPersistedActivityAt = activityAt;
+      scheduleSessionIdleTimeout();
+    }
+  } else if (event.key === 'eh_token' && !event.newValue && (ApiService.token || AppState.token)) {
+    endSession('You were signed out in another browser tab.');
   }
 });
 
